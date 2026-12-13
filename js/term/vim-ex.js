@@ -32,6 +32,23 @@ const NOOP = new Set(['compatible', 'cp', 'backspace', 'bs', 'encoding', 'enc', 
 const DEFAULTS = { nu: false, rnu: false, ic: false, scs: false, hls: false, is: true, wrap: true, list: false, ts: 8, sw: 8, sts: 0, et: false, ai: true, si: false, cul: false, so: 5, smd: true, ru: true, ls: 1, ws: true, sc: true, hid: false, sb: false, spr: false, tm: 1000, cb: '', tw: 0, mps: '(:),{:},[:]' };
 const POSIX = { alpha: 'A-Za-z', digit: '0-9', alnum: 'A-Za-z0-9', upper: 'A-Z', lower: 'a-z', space: '\\s', blank: ' \\t', punct: '!-\\/:-@\\[-`{-~', xdigit: '0-9A-Fa-f' };
 
+// Body of a Vim [] collection -> body of a JS character class.
+// \\ \] \^ \- \e \n \r \t \b \d \s \w \x keep their meaning; any other backslash is taken
+// literally (as in Vim), and [ is always literal. [:name:] expands to the POSIX class.
+function classBody(body) {
+  let cls = '';
+  for (let k = 0; k < body.length; k++) {
+    const c = body[k];
+    if (c === '[' && body[k + 1] === ':') {
+      const m = /^\[:(\w+):\]/.exec(body.slice(k));
+      if (m) { cls += POSIX[m[1]] || ''; k += m[0].length - 1; continue; }
+    }
+    if (c === '\\' && k + 1 < body.length && '\\]^-enrtbdswx'.includes(body[k + 1])) { cls += body[k + 1] === 'e' ? '\\x1b' : c + body[k + 1]; k++; continue; }
+    cls += c === '\\' || c === '[' || (c === ']' && k === 0) ? '\\' + c : c;
+  }
+  return cls;
+}
+
 // Vim pattern -> { source, ic } for a JS RegExp.
 export function vimRe(pat) {
   let out = '', mode = 'm', ic = null, i = 0, branch = true, ze = false;
@@ -91,8 +108,7 @@ export function vimRe(pat) {
         if (j >= pat.length) { out += '\\['; break; }
         let body = pat.slice(i, j), neg = '';
         if (body[0] === '^') { neg = '^'; body = body.slice(1); }
-        body = body.replace(/\[:(\w+):\]/g, (m, k) => POSIX[k] || '').replace(/^\]/, '\\]').replace(/\[/g, '\\[').replace(/\\([^\\\]^\-enrtbdswx])/g, '\\\\$1').replace(/\\e/g, '\\x1b');
-        out += `[${neg}${body}]`; i = j + 1;
+        out += `[${neg}${classBody(body)}]`; i = j + 1;
         break;
       }
       default: out += lit(ch);
@@ -620,7 +636,7 @@ export const exMixin = {
       case 'stopinsert': return;
       case 'echo': {
         if (!a) return;
-        const parts = a.match(/"(?:\\.|[^"])*"|'[^']*'|\S+/g) || [];
+        const parts = a.match(/"(?:\\.|[^"\\])*"|'[^']*'|\S+/g) || [];
         try {
           return this.showLines([parts.map(x => (x[0] === '"' ? x.slice(1, -1).replace(/\\n/g, '\n').replace(/\\(.)/g, '$1') : x[0] === "'" ? x.slice(1, -1) : x[0] === '&' ? String(this.o[OPTS[x.slice(1)] || x.slice(1)] ?? '') : x[0] === '@' ? (this.getReg(x[1])?.t ?? '') : x[0] === '$' ? (this.io.env?.[x.slice(1)] ?? '') : /^(line|col)\(['"]\.['"]\)$/.test(x) ? String(x.startsWith('line') ? cur.l + 1 : cur.c + 1) : String(evalArith(x, { int: !/[.]/.test(x) })))).join(' ')]);
         } catch { return this.err(`E121: Undefined variable: ${a.split(/\W/)[0] || a}`); }
@@ -846,7 +862,7 @@ export const exMixin = {
     if (!buf) { buf = this.newBuf('help.txt'); buf.help = true; buf.ro = true; buf.ft = 'help'; buf.lines = [...HELP]; }
     let line = 0;
     if (topic) {
-      const t = topic.replace(/^:/, ':');
+      const t = topic;
       line = buf.lines.findIndex(l => l.includes(`*${t}*`));
       if (line < 0) line = buf.lines.findIndex(l => l.toLowerCase().includes(t.toLowerCase()));
       if (line < 0) return this.err(`E149: Sorry, no help for ${topic}`);

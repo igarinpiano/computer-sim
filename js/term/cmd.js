@@ -65,7 +65,7 @@ export class Cmd {
     const v = this.vfs(pattern);
     if (!/[*?]/.test(basename(v))) return this.fs.lstat(v) ? [{ path: v, name: basename(v) }] : [];
     const dir = dirname(v), pat = basename(v) === '*.*' ? '*' : basename(v);
-    const re = globToRe(pat.replace(/\[/g, '\\['), { ci: true });
+    const re = globToRe(pat.replace(/[\\[]/g, '\\$&'), { ci: true });
     let names = [];
     try { names = this.fs.readdir(dir); } catch { /* missing directory */ }
     return names.filter(n => re.test(n) || (pat.endsWith('.*') && re.test(n + '.'))).map(n => ({ path: join(dir, n), name: n }));
@@ -445,7 +445,7 @@ const COMMANDS = {
       let target = f;
       try { if (this.fs.isDir(this.vfs(f))) target = f.replace(/[\\/]$/, '') + '\\*'; } catch { /* reported below */ }
       const hits = this.glob(target).filter(h => !this.fs.isDir(h.path));
-      if (!hits.length) { c.err(this.t(`${this.win(this.vfs(f)).replace(/^C:\\$/, 'C:\\')} が見つかりませんでした。\n`, 'File not found\n')); st = 1; continue; }
+      if (!hits.length) { c.err(this.t(`${this.win(this.vfs(f))} が見つかりませんでした。\n`, 'File not found\n')); st = 1; continue; }
       if (/\*(\.\*)?$/.test(target) && !c.has('/q') && !(await yes(this, this.t(`${this.win(dirname(this.vfs(target)))}\\*、よろしいですか (Y/N)? `, 'All files in directory will be deleted!\nAre you sure (Y/N)?')))) continue;
       for (const h of hits) this.fs.unlink(h.path);
     }

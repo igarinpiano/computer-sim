@@ -98,7 +98,7 @@ export function browser(os, args = {}) {
       f.setAttribute('sandbox', 'allow-scripts allow-forms');
       let doc;
       if (!n) doc = errorPage(xp, 'ファイルが見つかりません', os.pathLabel(p));
-      else if (n.t === 'd') { let names = []; try { names = fs.readdir(p); } catch { /* unreadable */ } doc = `<!doctype html><meta charset="utf-8"><body style="font:14px sans-serif;padding:16px"><h3>${esc(os.pathLabel(p))} のインデックス</h3><ul>${names.map(x => `<li><a href="#" onclick="parent.postMessage({osim:'nav',url:'file://${esc((p === '/' ? '' : p) + '/' + x).replace(/'/g, "\\'")}'},'*');return false">${esc(x)}${fs.isDir((p === '/' ? '' : p) + '/' + x) ? '/' : ''}</a></li>`).join('')}</ul>`; }
+      else if (n.t === 'd') { let names = []; try { names = fs.readdir(p); } catch { /* unreadable */ } doc = `<!doctype html><meta charset="utf-8"><body style="font:14px sans-serif;padding:16px"><h3>${esc(os.pathLabel(p))} のインデックス</h3><ul>${names.map(x => `<li><a href="#" onclick="parent.postMessage({osim:'nav',url:${esc(JSON.stringify('file://' + (p === '/' ? '' : p) + '/' + x))}},'*');return false">${esc(x)}${fs.isDir((p === '/' ? '' : p) + '/' + x) ? '/' : ''}</a></li>`).join('')}</ul>`; }
       else {
         let text = '';
         try { text = fs.read(p); } catch { doc = errorPage(xp, 'アクセスが拒否されました', os.pathLabel(p)); }
@@ -108,12 +108,12 @@ export function browser(os, args = {}) {
         else doc = `<!doctype html><meta charset="utf-8"><pre style="font:13px ui-monospace,Menlo,Consolas,monospace;padding:12px;white-space:pre-wrap;word-break:break-all">${esc(text)}</pre>`;
       }
       f.srcdoc = doc;
-    } else {
+    } else if (/^https?:\/\//i.test(url)) {
       f.setAttribute('sandbox', 'allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads');
       f.src = url;
       notice.hidden = false;
       notice.replaceChildren(h('span', null, '表示されない場合、このサイトは埋め込みを許可していません。'), h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, '本物のブラウザで開く ↗'), h('button', { class: 'br-x', type: 'button', onClick: () => { notice.hidden = true; } }, '×'));
-    }
+    } else { f.setAttribute('sandbox', ''); f.srcdoc = errorPage(xp, 'このアドレスは開けません', url); }
     sync();
   }
   const errorPage = (isXp, msg, detail) => `<!doctype html><meta charset="utf-8"><body style="font:14px sans-serif;padding:28px;${isXp ? '' : 'background:#2b2a33;color:#eee'}"><h2 style="font-weight:normal">ページを表示できません</h2><p>${esc(msg)}</p><p style="opacity:.7">${esc(detail)}</p>`;

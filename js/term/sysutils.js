@@ -4,6 +4,8 @@ import { strftime, tzName, evalArith, pad2, pick, strWidth } from '../core/util.
 import { errMsg, basename, join } from '../core/vfs.js';
 import { def, getopt, commands, UsageError, lines, inputs, human } from './coreutils.js';
 
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // literal text inside a RegExp
+
 const INFO = { name: 'Linux Mint', version: '21.3', codename: 'Virginia', kernel: '5.15.0-91-generic', de: 'Cinnamon 6.0.4', base: 'jammy' };
 const info = ctx => ({ ...INFO, ...(ctx.os.info || {}) });
 const boot = ctx => ctx.os.bootTime || ctx.sh.started;
@@ -462,7 +464,7 @@ def('apt apt-get apt-cache', async ctx => {
       if (!gone.length) { ctx.out('0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n'); return 0; }
       ctx.out(`The following packages will be REMOVED:\n  ${gone.join(' ')}\n0 upgraded, 0 newly installed, ${gone.length} to remove and 0 not upgraded.\nAfter this operation, ${gone.reduce((s, n) => s + PKGS[n][2], 0).toFixed(1)} kB disk space will be freed.\n`);
       let s = ctx.fs.read('/var/lib/dpkg/status');
-      for (const n of gone) { await ctx.sleep(300); ctx.out(`Removing ${n} (${PKGS[n][0]}) ...\n`); for (const [name, c] of Object.entries(commands)) if (c.pkg === n) { try { ctx.fs.unlink((c.games ? '/usr/games/' : '/usr/bin/') + name); } catch { /* not there */ } } s = s.replace(new RegExp(`Package: ${n.replace(/[+.]/g, '\\$&')}\\n(?:.+\\n)*\\n`), ''); }
+      for (const n of gone) { await ctx.sleep(300); ctx.out(`Removing ${n} (${PKGS[n][0]}) ...\n`); for (const [name, c] of Object.entries(commands)) if (c.pkg === n) { try { ctx.fs.unlink((c.games ? '/usr/games/' : '/usr/bin/') + name); } catch { /* not there */ } } s = s.replace(new RegExp(`Package: ${reEsc(n)}\\n(?:.+\\n)*\\n`), ''); }
       ctx.fs.write('/var/lib/dpkg/status', s);
       ctx.out('Processing triggers for man-db (2.10.2-1) ...\n');
       return 0;
@@ -682,7 +684,7 @@ def('pacman yay', async ctx => {
   if (!op) { ctx.err('error: no operation specified (use -h for help)\n'); return 1; }
   if (op.startsWith('-V')) { ctx.out("\n .--.                  Pacman v6.1.0 - libalpm v14.0.0\n/ _.-' .-.  .-.  .-.   Copyright (C) 2006-2024 Pacman Development Team\n\\  '-. '-'  '-'  '-'   Copyright (C) 2002-2006 Judd Vinet\n '--'\n                       This program may be freely redistributed under\n                       the terms of the GNU General Public License.\n\n"); return 0; }
   if (op.startsWith('-Q')) { const all = { bash: '5.2.032-2', coreutils: '9.5-2', vim: '9.1.0707-1', nano: '8.1-1', pacman: '6.1.0-3', linux: '6.10.6.arch1-1', grep: '3.11-1', sed: '4.9-3', gawk: '5.3.0-1', less: '1:661-1', curl: '8.9.1-2', ...Object.fromEntries([...installed].map(n => [n, (PKGS[n] || ['1.0-1'])[0].replace(/^\d+:/, '')])) }; let st = 0; for (const n of names.length ? names : Object.keys(all).sort()) { if (all[n]) ctx.out(`${n} ${all[n]}\n`); else { ctx.err(`error: package '${n}' was not found\n`); st = 1; } } return st; }
-  if (op.startsWith('-Ss')) { const q = (names[0] || '').toLowerCase(); for (const [n, p] of Object.entries(PKGS)) if (n.includes(q) || p[3].toLowerCase().includes(q)) ctx.out(`\x1b[1;35mextra/\x1b[0m\x1b[1m${n.replace('fortune-mod', 'fortune-mod')} \x1b[1;32m${p[0].replace(/^\d+:/, '')}\x1b[0m${installed.has(n) ? ' \x1b[1;36m[installed]\x1b[0m' : ''}\n    ${p[3]}\n`); return 0; }
+  if (op.startsWith('-Ss')) { const q = (names[0] || '').toLowerCase(); for (const [n, p] of Object.entries(PKGS)) if (n.includes(q) || p[3].toLowerCase().includes(q)) ctx.out(`\x1b[1;35mextra/\x1b[0m\x1b[1m${n} \x1b[1;32m${p[0].replace(/^\d+:/, '')}\x1b[0m${installed.has(n) ? ' \x1b[1;36m[installed]\x1b[0m' : ''}\n    ${p[3]}\n`); return 0; }
   if (op.startsWith('-S')) {
     if (!root()) return 1;
     if (op.includes('y')) { ctx.out(':: Synchronizing package databases...\n'); for (const db of ['core', 'extra', 'multilib']) { await ctx.sleep(260); ctx.out(` ${db.padEnd(22)} ${String(120 + Math.floor(Math.random() * 8000) / 10).padStart(7)} KiB  ${(1 + Math.random() * 9).toFixed(2)} MiB/s 00:00 [######################] 100%\n`); } }
@@ -709,7 +711,7 @@ def('pacman yay', async ctx => {
   if (op.startsWith('-R')) {
     if (!root()) return 1;
     let s = ctx.fs.read(file);
-    for (const n of names) { if (!installed.has(n)) { ctx.err(`error: target not found: ${n}\n`); return 1; } ctx.out(`(1/1) removing ${n.padEnd(32)} [######################] 100%\n`); s = s.replace(new RegExp(`Package: ${n.replace(/[+.]/g, '\\$&')}\\n(?:.+\\n)*\\n`), ''); for (const [name, c] of Object.entries(commands)) if (c.pkg === n) { try { ctx.fs.unlink('/usr/bin/' + name); } catch { /* gone */ } } await ctx.sleep(200); }
+    for (const n of names) { if (!installed.has(n)) { ctx.err(`error: target not found: ${n}\n`); return 1; } ctx.out(`(1/1) removing ${n.padEnd(32)} [######################] 100%\n`); s = s.replace(new RegExp(`Package: ${reEsc(n)}\\n(?:.+\\n)*\\n`), ''); for (const [name, c] of Object.entries(commands)) if (c.pkg === n) { try { ctx.fs.unlink('/usr/bin/' + name); } catch { /* gone */ } } await ctx.sleep(200); }
     ctx.fs.write(file, s);
     return 0;
   }
