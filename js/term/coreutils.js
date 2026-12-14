@@ -1141,7 +1141,7 @@ def('bc', async ctx => {
       if (stmt === 'quit') return true;
       try {
         const isAssign = /^[a-z_]\w*\s*([-+*\/%^]?=)(?!=)/.test(stmt);
-        const src = stmt.replace(/\^/g, '**').replace(/\bsqrt\b/g, 'sqrt').replace(/\bs\(/g, 'sin(').replace(/\bc\(/g, 'cos(').replace(/\ba\(/g, 'atan(').replace(/\bl\(/g, 'log(').replace(/\be\(/g, 'exp(');
+        const src = stmt.replace(/\^/g, '**').replace(/\bs\(/g, 'sin(').replace(/\bc\(/g, 'cos(').replace(/\ba\(/g, 'atan(').replace(/\bl\(/g, 'log(').replace(/\be\(/g, 'exp(');
         let v = evalArith(src, { int: false, get: n => vars[n] ?? 0, set: (n, x) => { vars[n] = x; } });
         if (isAssign) continue;
         const sc = vars.scale;
